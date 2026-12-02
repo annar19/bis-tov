@@ -45,6 +45,14 @@ const has = (object,key) => Object.hasOwn(object,key);
 let state = blank();
 const cloud = createCloudClient(window.BIS_TOV_CLOUD);
 let signedIn = false;
+const confirmationUrl = new URL(location.href);
+let confirmationToken = cloud ? confirmationUrl.searchParams.get('confirm_email') : null;
+if (confirmationToken !== null) {
+  confirmationUrl.searchParams.delete('confirm_email');
+  history.replaceState(null,'',confirmationUrl);
+}
+let authMode = 'sign-in';
+let authNotice = '';
 let saving = false;
 let startupError = '';
 let week = weekStart(today());
@@ -193,10 +201,7 @@ function render() {
   document.querySelector('.sidebar').hidden = Boolean(cloud && !signedIn);
   document.body.classList.toggle('locked',Boolean(cloud && !signedIn));
   if (cloud && !signedIn) {
-    main.innerHTML = '<section class="panel login"><h1>כניסה פרטית לביס טוב</h1>'+
-      '<form id="sign-in" class="form-fields"><label class="field">דוא״ל<input name="email" type="email" autocomplete="username" required></label>'+
-      '<label class="field">סיסמה<input name="password" type="password" autocomplete="current-password" required></label>'+
-      '<div><button class="button" type="submit">כניסה</button></div><p class="error" role="alert"></p></form></section>';
+    renderAuth();
     return;
   }
   const page = route();
@@ -411,27 +416,74 @@ if (!cloud) try {
 render();
 if(startupError) notify(startupError);
 
+function renderAuth() {
+  const registration = authMode === 'sign-up';
+  const heading = confirmationToken ? 'אימות כתובת דוא״ל' :
+    registration ? 'הרשמה לביס טוב' : 'כניסה לביס טוב';
+  const controls = confirmationToken ?
+    '<p>לאישור כתובת הדוא״ל ולסיום ההרשמה, לחצו על הכפתור.</p><div><button class="button" type="submit">אימות דוא״ל</button></div>' :
+    '<label class="field">דוא״ל<input name="email" type="email" autocomplete="username" required></label>'+
+    '<label class="field">סיסמה<input name="password" type="password" autocomplete="'+
+    (registration?'new-password" minlength="8':'current-password')+'" required></label>'+
+    (registration?'<small>יש לבחור סיסמה של 8 תווים לפחות.</small>':'')+
+    '<div><button class="button" type="submit">'+(registration?'הרשמה':'כניסה')+'</button></div>';
+  main.innerHTML = '<section class="panel login"><h1>'+heading+'</h1>'+
+    '<p role="status"'+(authNotice?'':' hidden')+'>'+escape(authNotice)+'</p>'+
+    '<form id="auth-form" method="post" class="form-fields">'+controls+'<p class="error" role="alert" hidden></p></form>'+
+    '<button class="button secondary" type="button" id="switch-auth">'+
+    (registration || confirmationToken?'כניסה למערכת':'יצירת חשבון')+'</button></section>';
+}
+
+document.addEventListener('click',event=>{
+  if (event.target.closest('#switch-auth') && !saving) {
+    authMode=confirmationToken || authMode==='sign-up'?'sign-in':'sign-up';
+    confirmationToken=null;
+    authNotice='';
+    render();
+    document.querySelector('#auth-form input')?.focus();
+  }
+});
+
 document.addEventListener('submit',async event=>{
   const form=event.target;
-  if (form.id!=='sign-in' || !cloud) return;
+  if (form.id!=='auth-form' || !cloud) return;
   event.preventDefault();
-  const submit=form.querySelector('[type=submit]');
-  if (submit.disabled || saving) return;
+  if (saving) return;
   saving=true;
-  submit.disabled=true;
+  const submit=form.querySelector('[type=submit]');
+  const password=form.elements.password;
   const errorText=form.querySelector('.error');
-  errorText.textContent='';
+  submit.disabled=true;
+  errorText.hidden=true;
   try {
-    await cloud.signIn(form.elements.email.value.trim(),form.elements.password.value);
-    const remote=await cloud.load();
-    state=remote?validate(remote):blank();
-    signedIn=true;
+    if (confirmationToken) {
+      await cloud.confirmEmail(confirmationToken);
+      confirmationToken=null;
+      authMode='sign-in';
+      authNotice='כתובת הדוא״ל אומתה. אפשר להיכנס עם הדוא״ל והסיסמה שבחרתם.';
+    } else if (authMode==='sign-up') {
+      await cloud.signUp(form.elements.email.value.trim(),password.value);
+      authMode='sign-in';
+      authNotice='אם ניתן ליצור חשבון לכתובת הזו, תקבלו הודעה עם קישור לאימות. בדקו גם את תיקיית הספאם.';
+    } else {
+      await cloud.signIn(form.elements.email.value.trim(),password.value);
+      const remote=await cloud.load();
+      state=remote?validate(remote):blank();
+      signedIn=true;
+      authNotice='';
+    }
     render();
-  } catch {
-    try { await cloud.signOut(); } catch { /* The client discards the session. */ }
-    errorText.textContent='הכניסה או טעינת היומן נכשלה. בדקו את פרטי הכניסה ונסו שוב.';
+  } catch (error) {
+    if (!confirmationToken && authMode==='sign-in') {
+      try { await cloud.signOut(); } catch { /* The client discards the session. */ }
+    }
+    errorText.textContent = error.status===429 ? 'בוצעו יותר מדי ניסיונות. נסו שוב מאוחר יותר.' :
+      confirmationToken ? 'לא הצלחנו לאמת את הכתובת. פתחו שוב את הקישור האחרון שקיבלתם.' :
+      authMode==='sign-up' ? 'לא הצלחנו להשלים את ההרשמה. בדקו את הפרטים ונסו שוב.' :
+      'הכניסה או טעינת היומן נכשלה. בדקו את פרטי הכניסה ושכתובת הדוא״ל אומתה.';
+    errorText.hidden=false;
   } finally {
-    form.elements.password.value='';
+    if (password) password.value='';
     submit.disabled=false;
     saving=false;
   }
