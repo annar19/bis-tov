@@ -141,6 +141,7 @@ function home() {
   const count = state.plan.filter(item => item.date >= weekStart(today()) && item.date <= shift(weekStart(today()),6)).length;
   return '<section class="hero"><div><span class="phase">'+icon('leaf')+' שלב '+phases[state.phase]+'</span><h1>ברוכים הבאים לביס טוב</h1>'+
     '<p>יומן Low FODMAP להכיר את הסבילות האישית שלכם.</p>'+button('רישום חדש','data-new="journal"','plus','button light')+'</div></section>'+
+    (!cloud ? '<section class="section panel"><h2>כניסה והרשמה</h2><p class="muted">זו הגרסה המקומית. היומן נשמר בדפדפן במכשיר הזה. כניסה, הרשמה וסנכרון יהיו זמינים לאחר הפעלת שירות החשבונות באתר.</p></section>' : '')+
     '<section class="section"><h2>רישום מהיר</h2><div class="actions">'+Object.entries(types).map(([type,[name,description]]) =>
       '<button class="action" type="button" data-new="journal" data-type="'+type+'">'+badge(type)+'<span><strong>'+name+'</strong><small>'+description+'</small></span>'+icon('left')+'</button>').join('')+'</div></section>'+
     '<section class="section dashboard"><article class="panel"><div class="panel-head"><div><h2 class="panel-title">'+icon('book')+' יומן אחרון</h2><p>הרישומים האחרונים שלך</p></div>'+link('journal','לכל הרישומים')+'</div>'+
