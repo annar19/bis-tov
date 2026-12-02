@@ -18,6 +18,7 @@ const pages = {
   home:['סקירה כללית','grid'], journal:['יומן מעקב','book'], foods:['מפת סבילות','leaf'],
   plan:['תכנון שבועי','calendar'], shopping:['רשימת קניות','cart'], settings:['גיבוי ושחזור','settings']
 };
+pages.account=['כניסה והרשמה','settings'];
 const types = {
   meal:['ארוחה','תיעוד מזון וכמות'],symptom:['תסמין','תיעוד תחושה ועוצמה'],
   pain:['כאב','תיעוד מיקום ועוצמה'],activity:['פעילות','תיעוד סוג ומשך']
@@ -44,6 +45,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({'
 const has = (object,key) => Object.hasOwn(object,key);
 let state = blank();
 const cloud = createCloudClient(window.BIS_TOV_CLOUD);
+const localAccounts = cloud ? null : createLocalAccounts();
 let signedIn = false;
 const confirmationUrl = new URL(location.href);
 let confirmationToken = cloud ? confirmationUrl.searchParams.get('confirm_email') : null;
@@ -67,16 +69,16 @@ function notify(message) {
   toastTimer = setTimeout(() => document.querySelector('#toast').textContent = '', 4500);
 }
 async function persist(next, message) {
-  if (cloud) {
+  if (cloud || signedIn) {
     if (saving || !signedIn) return false;
     saving = true;
     try {
-      if (!await cloud.save(next)) {
-        notify('היומן עודכן במכשיר אחר. לחצו על רענון מהענן, ואז נסו שוב.');
+      if (!await (cloud || localAccounts).save(next)) {
+        notify(cloud?'היומן עודכן במכשיר אחר. לחצו על רענון מהענן, ואז נסו שוב.':'היומן השתנה בחלון אחר. היכנסו שוב לחשבון לפני השמירה.');
         return false;
       }
     } catch (error) {
-      notify(error.status===401?'תוקף הכניסה פג. התנתקו והיכנסו מחדש.':'השמירה בענן נכשלה. נסו שוב.');
+      notify(error.status===401?'תוקף הכניסה פג. התנתקו והיכנסו מחדש.':'שמירת היומן נכשלה. נסו שוב.');
       return false;
     } finally {
       saving = false;
@@ -141,7 +143,7 @@ function home() {
   const count = state.plan.filter(item => item.date >= weekStart(today()) && item.date <= shift(weekStart(today()),6)).length;
   return '<section class="hero"><div><span class="phase">'+icon('leaf')+' שלב '+phases[state.phase]+'</span><h1>ברוכים הבאים לביס טוב</h1>'+
     '<p>יומן Low FODMAP להכיר את הסבילות האישית שלכם.</p>'+button('רישום חדש','data-new="journal"','plus','button light')+'</div></section>'+
-    (!cloud ? '<section class="section panel"><h2>כניסה והרשמה</h2><p class="muted">זו הגרסה המקומית. היומן נשמר בדפדפן במכשיר הזה. כניסה, הרשמה וסנכרון יהיו זמינים לאחר הפעלת שירות החשבונות באתר.</p></section>' : '')+
+    (!cloud ? '<section class="section panel"><h2>חשבונות מקומיים</h2><p class="muted">חשבון מקומי שומר יומן מוצפן בדפדפן הזה.</p>'+(signedIn?'':link('account','כניסה והרשמה'))+'</section>' : '')+
     '<section class="section"><h2>רישום מהיר</h2><div class="actions">'+Object.entries(types).map(([type,[name,description]]) =>
       '<button class="action" type="button" data-new="journal" data-type="'+type+'">'+badge(type)+'<span><strong>'+name+'</strong><small>'+description+'</small></span>'+icon('left')+'</button>').join('')+'</div></section>'+
     '<section class="section dashboard"><article class="panel"><div class="panel-head"><div><h2 class="panel-title">'+icon('book')+' יומן אחרון</h2><p>הרישומים האחרונים שלך</p></div>'+link('journal','לכל הרישומים')+'</div>'+
@@ -199,26 +201,32 @@ function settings() {
     button('בחירת קובץ גיבוי','data-action="import"','book','button secondary')+'<input id="backup-file" type="file" accept=".json,application/json" hidden></section></div>';
 }
 function render() {
-  document.querySelector('.sidebar').hidden = Boolean(cloud && !signedIn);
-  document.body.classList.toggle('locked',Boolean(cloud && !signedIn));
-  if (cloud && !signedIn) {
+  const page = route();
+  const locked = !signedIn && Boolean(cloud || page==='account');
+  document.querySelector('.sidebar').hidden = locked;
+  document.body.classList.toggle('locked',locked);
+  if (locked) {
     renderAuth();
     return;
   }
-  const page = route();
-  document.querySelector('#nav').innerHTML = Object.entries(pages).filter(([name])=>name!=='settings').map(([name,[label,glyph]]) =>
+  document.querySelector('#nav').innerHTML = Object.entries(pages).filter(([name])=>name!=='settings' && name!=='account').map(([name,[label,glyph]]) =>
     '<a href="#'+name+'"'+(name===page?' aria-current="page"':'')+'>'+icon(glyph)+'<span>'+label+'</span></a>').join('');
   document.querySelector('#crumb').textContent = pages[page][0];
   document.querySelector('#today').textContent = displayDate(today(),{weekday:'long',day:'numeric',month:'long'});
   const settingsButton = document.querySelector('[data-page="settings"]');
   settingsButton.toggleAttribute('aria-current',page==='settings');
   if(page==='settings') settingsButton.setAttribute('aria-current','page');
-  main.innerHTML = {home,journal,foods,plan,shopping,settings}[page]();
+  main.innerHTML = {home,journal,foods,plan,shopping,settings,account:home}[page]();
   if (cloud) {
     document.querySelector('.sidebar-bottom small').textContent='היומן מסונכרן בענן';
     main.insertAdjacentHTML('beforeend','<div class="section toolbar">'+
       button('רענון מהענן','data-action="refresh-cloud"','book','button secondary')+
       button('התנתקות','data-action="sign-out"','settings','button secondary')+'</div>');
+  } else if (signedIn) {
+    document.querySelector('.sidebar-bottom small').textContent='יומן חשבון מוצפן במכשיר';
+    main.insertAdjacentHTML('beforeend','<div class="section">'+button('התנתקות מהחשבון המקומי','data-action="sign-out"','settings','button secondary')+'</div>');
+  } else {
+    document.querySelector('.sidebar-bottom small').textContent='הנתונים נשמרים במכשיר';
   }
 }
 const textField = (name,label,value='',required=false) => field(name,label,value,'text',required);
@@ -343,13 +351,14 @@ document.addEventListener('click',async event=>{
   const target=event.target.closest('button');
   if(!target) return;
   const {page,new:list,type,day,week:offset,action,list:editedList,id}=target.dataset;
-  if (cloud && action==='sign-out' && !saving) {
+  if (signedIn && action==='sign-out' && !saving) {
     saving=true;
-    try { await cloud.signOut(); } catch { /* Clear this device even if offline. */ }
+    try { await (cloud || localAccounts).signOut(); } catch { /* Clear this device even if offline. */ }
     finally {
       saving=false;
       signedIn=false;
-      state=blank();
+      state=cloud?blank():readGuestJournal();
+      if (!cloud) location.hash='home';
       if(dialog.open) dialog.close();
       render();
     }
@@ -408,22 +417,27 @@ document.addEventListener('change',async event=>{
 });
 window.addEventListener('hashchange',()=>{render(); window.scrollTo(0,0);});
 document.querySelectorAll('[data-icon]').forEach(element=>element.innerHTML=icon(element.dataset.icon));
-if (!cloud) try {
-  const stored = localStorage.getItem(key);
-  if (stored) state = validate(JSON.parse(stored));
-} catch {
-  startupError = 'פתיחת הנתונים המקומיים נכשלה. אפשר לטעון קובץ גיבוי.';
+function readGuestJournal() {
+  try {
+    const stored = localStorage.getItem(key);
+    return stored ? validate(JSON.parse(stored)) : blank();
+  } catch {
+    startupError = 'פתיחת הנתונים המקומיים נכשלה. אפשר לטעון קובץ גיבוי.';
+    return blank();
+  }
 }
+if (!cloud) state=readGuestJournal();
 render();
 if(startupError) notify(startupError);
 
 function renderAuth() {
   const registration = authMode === 'sign-up';
   const heading = confirmationToken ? 'אימות כתובת דוא״ל' :
-    registration ? 'הרשמה לביס טוב' : 'כניסה לביס טוב';
+    registration ? (cloud?'הרשמה לביס טוב':'יצירת חשבון מקומי') : (cloud?'כניסה לביס טוב':'כניסה לחשבון מקומי');
   const controls = confirmationToken ?
     '<p>לאישור כתובת הדוא״ל ולסיום ההרשמה, לחצו על הכפתור.</p><div><button class="button" type="submit">אימות דוא״ל</button></div>' :
-    '<label class="field">דוא״ל<input name="email" type="email" autocomplete="username" required></label>'+
+    (cloud?'<label class="field">דוא״ל<input name="email" type="email" autocomplete="username" required></label>':
+    '<label class="field">שם משתמש<input name="username" maxlength="64" autocomplete="username" required></label>')+
     '<label class="field">סיסמה<input name="password" type="password" autocomplete="'+
     (registration?'new-password" minlength="8':'current-password')+'" required></label>'+
     (registration?'<small>יש לבחור סיסמה של 8 תווים לפחות.</small>':'')+
@@ -432,7 +446,8 @@ function renderAuth() {
     '<p role="status"'+(authNotice?'':' hidden')+'>'+escape(authNotice)+'</p>'+
     '<form id="auth-form" method="post" class="form-fields">'+controls+'<p class="error" role="alert" hidden></p></form>'+
     '<button class="button secondary" type="button" id="switch-auth">'+
-    (registration || confirmationToken?'כניסה למערכת':'יצירת חשבון')+'</button></section>';
+    (registration || confirmationToken?'כניסה למערכת':'יצירת חשבון')+'</button>'+
+    (cloud?'':' <a href="#home" class="text-button">המשך בלי חשבון</a>')+'</section>';
 }
 
 document.addEventListener('click',event=>{
@@ -447,7 +462,7 @@ document.addEventListener('click',event=>{
 
 document.addEventListener('submit',async event=>{
   const form=event.target;
-  if (form.id!=='auth-form' || !cloud) return;
+  if (form.id!=='auth-form') return;
   event.preventDefault();
   if (saving) return;
   saving=true;
@@ -457,7 +472,15 @@ document.addEventListener('submit',async event=>{
   submit.disabled=true;
   errorText.hidden=true;
   try {
-    if (confirmationToken) {
+    if (!cloud) {
+      const username=form.elements.username.value.trim();
+      const journal=authMode==='sign-up' ? await localAccounts.signUp(username,password.value,blank()) :
+        await localAccounts.signIn(username,password.value);
+      state=validate(journal);
+      signedIn=true;
+      authMode='sign-in';
+      location.hash='home';
+    } else if (confirmationToken) {
       await cloud.confirmEmail(confirmationToken);
       confirmationToken=null;
       authMode='sign-in';
@@ -475,8 +498,18 @@ document.addEventListener('submit',async event=>{
     }
     render();
   } catch (error) {
-    if (!confirmationToken && authMode==='sign-in') {
+    if (cloud && !confirmationToken && authMode==='sign-in') {
       try { await cloud.signOut(); } catch { /* The client discards the session. */ }
+    }
+    if (!cloud) {
+      localAccounts.signOut();
+      errorText.textContent = {
+        duplicate:'שם המשתמש כבר קיים בדפדפן הזה.',
+        username:'יש למלא שם משתמש.',
+        crypto:'הדפדפן לא מאפשר הצפנה בפתיחה הזו. נסו לפתוח את האפליקציה ישירות בדפדפן תומך.'
+      }[error.message] || (authMode==='sign-up'?'יצירת החשבון נכשלה. בדקו שאחסון הדפדפן זמין.':'הכניסה נכשלה. בדקו את שם המשתמש והסיסמה.');
+      errorText.hidden=false;
+      return;
     }
     errorText.textContent = error.status===429 ? 'בוצעו יותר מדי ניסיונות. נסו שוב מאוחר יותר.' :
       confirmationToken ? 'לא הצלחנו לאמת את הכתובת. פתחו שוב את הקישור האחרון שקיבלתם.' :
