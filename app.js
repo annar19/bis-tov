@@ -43,6 +43,9 @@ const displayDate = (value, options={day:'numeric',month:'short'}) => fromDate(v
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const has = (object,key) => Object.hasOwn(object,key);
 let state = blank();
+const cloud = createCloudClient(window.BIS_TOV_CLOUD);
+let signedIn = false;
+let saving = false;
 let startupError = '';
 let week = weekStart(today());
 let selectedDay = today();
@@ -55,7 +58,26 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => document.querySelector('#toast').textContent = '', 4500);
 }
-function persist(next, message) {
+async function persist(next, message) {
+  if (cloud) {
+    if (saving || !signedIn) return false;
+    saving = true;
+    try {
+      if (!await cloud.save(next)) {
+        notify('היומן עודכן במכשיר אחר. לחצו על רענון מהענן, ואז נסו שוב.');
+        return false;
+      }
+    } catch (error) {
+      notify(error.status===401?'תוקף הכניסה פג. התנתקו והיכנסו מחדש.':'השמירה בענן נכשלה. נסו שוב.');
+      return false;
+    } finally {
+      saving = false;
+    }
+    state = next;
+    render();
+    notify(message);
+    return true;
+  }
   try { localStorage.setItem(key, JSON.stringify(next)); }
   catch { notify('השמירה במכשיר נכשלה. בדקו שיש מקום פנוי ושאחסון הדפדפן זמין.'); return false; }
   state = next;
@@ -117,8 +139,7 @@ function home() {
     (state.journal.length?journalRows(orderedJournal().slice(0,3),false):empty('book','עוד אין רישומים ביומן','ארוחות, תסמינים, כאב ופעילות יופיעו כאן.'))+
     '</article><article class="panel"><div class="panel-head"><div><h2 class="panel-title">'+icon('calendar')+' השבוע שלי</h2><p>תכנון הפחתה והחזרה</p></div>'+link('plan','לתכנון')+'</div>'+
     weekStrip(weekStart(today()),today(),false)+'<div class="week-note">'+(count?count+' פריטים בתכנון השבועי':'השבוע עדיין פנוי')+'</div></article></section>'+
-    '<section class="section panel"><h2>למה יצרתי את ביס טוב?</h2>'+
-    '<p class="muted">יצרתי את ביס טוב מתוך ההתמודדות האישית שלי עם תסמונת המעי הרגיז (IBS). רציתי מקום אחד שבו אוכל לתעד מה אכלתי, איך הרגשתי ואילו מזונות וכמויות מתאימים לי.</p></section>'+
+    (!cloud ? window.BIS_TOV_ABOUT || '' : '')+
     '<div class="section">'+link('settings','גיבוי ושחזור')+'</div>';
 }
 function options(values,selected) {
@@ -163,12 +184,21 @@ function shopping() {
     empty('cart','רשימת הקניות ריקה','אפשר להוסיף מצרכים ולסמן אותם בסופר.'))+'</section>';
 }
 function settings() {
-  return head('גיבוי ושחזור','הנתונים נשמרים בדפדפן במכשיר הזה.')+
+  return head('גיבוי ושחזור',cloud?'הנתונים מסונכרנים בחשבון הפרטי שלך.':'הנתונים נשמרים בדפדפן במכשיר הזה.')+
     '<div class="stack"><section class="panel"><h2>הורדת גיבוי</h2><p class="muted">קובץ הגיבוי כולל את היומן, מפת הסבילות, התכנון ורשימת הקניות.</p>'+
     button('הורדת קובץ גיבוי','data-action="export"','book')+'</section><section class="panel"><h2>שחזור מגיבוי</h2><p class="muted">שחזור מחליף את הנתונים הנוכחיים בנתונים שבקובץ.</p>'+
     button('בחירת קובץ גיבוי','data-action="import"','book','button secondary')+'<input id="backup-file" type="file" accept=".json,application/json" hidden></section></div>';
 }
 function render() {
+  document.querySelector('.sidebar').hidden = Boolean(cloud && !signedIn);
+  document.body.classList.toggle('locked',Boolean(cloud && !signedIn));
+  if (cloud && !signedIn) {
+    main.innerHTML = '<section class="panel login"><h1>כניסה פרטית לביס טוב</h1>'+
+      '<form id="sign-in" class="form-fields"><label class="field">דוא״ל<input name="email" type="email" autocomplete="username" required></label>'+
+      '<label class="field">סיסמה<input name="password" type="password" autocomplete="current-password" required></label>'+
+      '<div><button class="button" type="submit">כניסה</button></div><p class="error" role="alert"></p></form></section>';
+    return;
+  }
   const page = route();
   document.querySelector('#nav').innerHTML = Object.entries(pages).filter(([name])=>name!=='settings').map(([name,[label,glyph]]) =>
     '<a href="#'+name+'"'+(name===page?' aria-current="page"':'')+'>'+icon(glyph)+'<span>'+label+'</span></a>').join('');
@@ -178,6 +208,12 @@ function render() {
   settingsButton.toggleAttribute('aria-current',page==='settings');
   if(page==='settings') settingsButton.setAttribute('aria-current','page');
   main.innerHTML = {home,journal,foods,plan,shopping,settings}[page]();
+  if (cloud) {
+    document.querySelector('.sidebar-bottom small').textContent='היומן מסונכרן בענן';
+    main.insertAdjacentHTML('beforeend','<div class="section toolbar">'+
+      button('רענון מהענן','data-action="refresh-cloud"','book','button secondary')+
+      button('התנתקות','data-action="sign-out"','settings','button secondary')+'</div>');
+  }
 }
 const textField = (name,label,value='',required=false) => field(name,label,value,'text',required);
 function field(name,label,value='',type='text',required=false,limits='') {
@@ -201,7 +237,7 @@ function modal(title,fields,submit,onSubmit) {
     '</div><p class="error" role="alert" hidden></p><div class="form-actions"><button class="button" type="submit">'+submit+
     '</button><button class="button secondary" type="button" data-action="cancel">ביטול</button></div></form>';
   const form=dialog.querySelector('form');
-  form.addEventListener('submit',event=>{
+  form.addEventListener('submit',async event=>{
     event.preventDefault();
     const values=Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]));
     if(Object.entries(values).some(([key,value])=>!value && form.elements[key].required)) {
@@ -210,7 +246,13 @@ function modal(title,fields,submit,onSubmit) {
       error.hidden=false;
       return;
     }
-    if(onSubmit(values)) dialog.close();
+    const submitButton=form.querySelector('[type=submit]');
+    submitButton.disabled=true;
+    try {
+      if(await onSubmit(values)) dialog.close();
+    } finally {
+      submitButton.disabled=false;
+    }
   });
   dialog.showModal();
   return form;
@@ -233,14 +275,14 @@ function openEditor(list,item,type='meal') {
     shopping:textField('title','שם הפריט',item.title,true)+textField('amount','כמות',item.amount)
   }[list];
   const nouns={journal:'רישום',foods:'מזון',plan:'פריט בתכנון',shopping:'פריט קנייה'};
-  const form=modal((existing?'עריכת ':'הוספת ')+nouns[list],fields,'שמירה',values=>{
+  const form=modal((existing?'עריכת ':'הוספת ')+nouns[list],fields,'שמירה',async values=>{
     const record={id:item.id || crypto.randomUUID(),...values};
     if(list==='shopping') record.done=item.done;
     for (const name of ['intensity','duration']) {
       if (has(record,name)) record[name]=String(Number(record[name]));
     }
     const entries = existing ? state[list].map(entry=>entry.id===item.id?record:entry) : [...state[list],record];
-    if (!persist({...state,[list]:entries},'נשמר במכשיר')) return false;
+    if (!await persist({...state,[list]:entries},cloud?'נשמר בענן':'נשמר במכשיר')) return false;
     if(list==='plan') {
       selectedDay=record.date;
       week=weekStart(record.date);
@@ -289,12 +331,35 @@ async function restore(file) {
   let next;
   try { next=validate(JSON.parse(await file.text())); }
   catch { notify('לא ניתן לקרוא את הקובץ כגיבוי תקין של ביס טוב.'); return; }
-  modal('החלפת הנתונים במכשיר','<p>השחזור יחליף את כל הנתונים הנוכחיים בתוכן קובץ הגיבוי.</p>','שחזור',()=>persist(next,'הנתונים שוחזרו'));
+  modal('החלפת הנתונים','<p>השחזור יחליף את כל הנתונים הנוכחיים בתוכן קובץ הגיבוי.</p>','שחזור',()=>persist(next,'הנתונים שוחזרו'));
 }
-document.addEventListener('click',event=>{
+document.addEventListener('click',async event=>{
   const target=event.target.closest('button');
   if(!target) return;
   const {page,new:list,type,day,week:offset,action,list:editedList,id}=target.dataset;
+  if (cloud && action==='sign-out' && !saving) {
+    saving=true;
+    try { await cloud.signOut(); } catch { /* Clear this device even if offline. */ }
+    finally {
+      saving=false;
+      signedIn=false;
+      state=blank();
+      if(dialog.open) dialog.close();
+      render();
+    }
+    return;
+  }
+  if (cloud && action==='refresh-cloud' && !saving) {
+    saving=true;
+    try {
+      const remote=await cloud.load();
+      state=remote?validate(remote):blank();
+      render();
+      notify('היומן מעודכן');
+    } catch { notify('טעינת היומן נכשלה. נסו להיכנס מחדש.'); }
+    finally { saving=false; }
+    return;
+  }
   if(page) location.hash=page;
   if(list) openEditor(list,null,type);
   if(day) { selectedDay=day; render(); main.querySelector('[data-day="'+day+'"]').focus(); }
@@ -312,7 +377,7 @@ document.addEventListener('input',event=>{
     document.querySelector('#food-rows').innerHTML=foodRows();
   }
 });
-document.addEventListener('change',event=>{
+document.addEventListener('change',async event=>{
   const field=event.target;
   if(field.id==='journal-filter') {
     journalFilter=field.value;
@@ -320,12 +385,12 @@ document.addEventListener('change',event=>{
     document.querySelector('#journal-filter').focus();
   }
   if(field.id==='phase') {
-    if(!persist({...state,phase:field.value},'שלב המעקב עודכן')) field.value=state.phase;
+    if(!await persist({...state,phase:field.value},'שלב המעקב עודכן')) field.value=state.phase;
     document.querySelector('#phase').focus();
   }
   if(field.hasAttribute('data-check')) {
     const shopping=state.shopping.map(item=>item.id===field.dataset.check?{...item,done:field.checked}:item);
-    if(persist({...state,shopping},'רשימת הקניות עודכנה')) {
+    if(await persist({...state,shopping},'רשימת הקניות עודכנה')) {
       [...document.querySelectorAll('[data-check]')].find(input=>input.dataset.check===field.dataset.check)?.focus();
     } else field.checked=!field.checked;
   }
@@ -337,7 +402,7 @@ document.addEventListener('change',event=>{
 });
 window.addEventListener('hashchange',()=>{render(); window.scrollTo(0,0);});
 document.querySelectorAll('[data-icon]').forEach(element=>element.innerHTML=icon(element.dataset.icon));
-try {
+if (!cloud) try {
   const stored = localStorage.getItem(key);
   if (stored) state = validate(JSON.parse(stored));
 } catch {
@@ -345,3 +410,29 @@ try {
 }
 render();
 if(startupError) notify(startupError);
+
+document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if (form.id!=='sign-in' || !cloud) return;
+  event.preventDefault();
+  const submit=form.querySelector('[type=submit]');
+  if (submit.disabled || saving) return;
+  saving=true;
+  submit.disabled=true;
+  const errorText=form.querySelector('.error');
+  errorText.textContent='';
+  try {
+    await cloud.signIn(form.elements.email.value.trim(),form.elements.password.value);
+    const remote=await cloud.load();
+    state=remote?validate(remote):blank();
+    signedIn=true;
+    render();
+  } catch {
+    try { await cloud.signOut(); } catch { /* The client discards the session. */ }
+    errorText.textContent='הכניסה או טעינת היומן נכשלה. בדקו את פרטי הכניסה ונסו שוב.';
+  } finally {
+    form.elements.password.value='';
+    submit.disabled=false;
+    saving=false;
+  }
+});
