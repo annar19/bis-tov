@@ -25,8 +25,8 @@ function createCloudClient(config) {
   }
 
   return {
-    async signUp(email,password) {
-      await request('/auth/v1/signup',{method:'POST',body:{email,password}});
+    async signUp(email,password,profile) {
+      await request('/auth/v1/signup',{method:'POST',body:{email,password,data:profile}});
     },
     async confirmEmail(tokenHash) {
       await request('/auth/v1/verify',{method:'POST',body:{type:'signup',token_hash:tokenHash}});
@@ -34,6 +34,7 @@ function createCloudClient(config) {
     async signIn(email,password) {
       session=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
       revision=undefined;
+      return session.user.user_metadata?.firstName ? session.user.user_metadata : undefined;
     },
     async signOut() {
       try {

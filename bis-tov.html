@@ -20,6 +20,29 @@ dialog{width:min(100% - 26px,480px);max-height:90dvh;border:1px solid var(--line
 @media(max-width:1120px){.sidebar{width:205px}.shell{margin-right:205px}.top{padding-inline:23px}main{padding-inline:23px}.action{grid-template-columns:auto 1fr}.action>svg{display:none}}
 @media(max-width:780px){.sidebar{width:auto;inset:auto 0 0;padding:0 4px env(safe-area-inset-bottom);height:auto}.sidebar nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}.sidebar nav a{min-height:61px;display:grid;justify-items:center;align-content:center;gap:4px;padding:5px 1px;font-size:10px;white-space:nowrap;border-radius:7px}.sidebar nav a svg{width:19px;height:19px}.sidebar .brand,.sidebar-bottom{display:none}.shell{margin:0}.top{height:54px;padding-inline:15px}.today{font-size:11px}.top .crumb:before{content:"ביס טוב";font-size:17px;font-weight:900}.top .crumb>span{display:none}main{padding:15px 13px 92px}.hero{padding:19px;min-height:236px}.hero:before{width:77%;background-position:53% center}.hero:after{background:linear-gradient(to left,#153f32 20%,#153f32f2 43%,#153f3244 100%)}.hero h1{font-size:36px}.hero p{max-width:235px;font-size:13px}.actions,.dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard{grid-template-columns:1fr}.section{margin-top:18px}.action{padding:9px;min-height:63px;gap:7px}.action strong{font-size:13px}.action small{font-size:10px}.action .badge{width:34px;height:34px}.page-head h1{font-size:27px}.page-head .button{font-size:13px;padding-inline:9px}.row-actions{gap:4px}.panel{padding:13px}.row .tag{white-space:normal}#toast{bottom:74px}}
 .sidebar[hidden]{display:none}.locked .shell{margin:0}.locked .login{max-width:420px;margin:35px auto}
+
+.locked .top{display:none}
+.welcome{max-width:1080px;margin:0 auto}
+.welcome-header{padding:0 0 19px}
+.welcome-brand{display:inline-flex;align-items:center;gap:11px;font-size:23px;font-weight:900}
+.welcome-brand small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.welcome-hero{min-height:325px}
+.welcome-hero p{max-width:400px}
+.welcome-actions{display:flex;gap:9px;flex-wrap:wrap}
+.welcome-features,.profile-grid{display:grid;gap:12px}
+.welcome-features{grid-template-columns:repeat(4,minmax(0,1fr))}
+.welcome-features h3{margin:10px 0 0;font-size:17px}
+.welcome-features p{margin:4px 0 0}
+.welcome-note{margin:18px 0}
+.profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.locked .login{max-width:515px;margin:10px auto;padding:23px}
+.login h1{margin:7px 0 4px}
+.login p{margin:6px 0}
+@media(max-width:780px){
+  .welcome-hero{min-height:273px}
+  .welcome-features{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){.profile-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -65,8 +88,8 @@ function createCloudClient(config) {
   }
 
   return {
-    async signUp(email,password) {
-      await request('/auth/v1/signup',{method:'POST',body:{email,password}});
+    async signUp(email,password,profile) {
+      await request('/auth/v1/signup',{method:'POST',body:{email,password,data:profile}});
     },
     async confirmEmail(tokenHash) {
       await request('/auth/v1/verify',{method:'POST',body:{type:'signup',token_hash:tokenHash}});
@@ -74,6 +97,7 @@ function createCloudClient(config) {
     async signIn(email,password) {
       session=await request('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password}});
       revision=undefined;
+      return session.user.user_metadata?.firstName ? session.user.user_metadata : undefined;
     },
     async signOut() {
       try {
@@ -229,7 +253,9 @@ if (confirmationToken !== null) {
   confirmationUrl.searchParams.delete('confirm_email');
   history.replaceState(null,'',confirmationUrl);
 }
-let authMode = 'sign-in';
+const genders = {unspecified:'מעדיפ/ה לא לציין',female:'נקבה',male:'זכר',other:'אחר'};
+const authMode = () => ['sign-in','sign-up'].includes(location.hash.slice(1)) ? location.hash.slice(1) : '';
+function openSignIn() { history.replaceState(null,'','#sign-in'); }
 let authNotice = '';
 let saving = false;
 let sessionVersion = 0;
@@ -362,8 +388,11 @@ function shopping() {
     empty('cart','רשימת הקניות ריקה','אפשר להוסיף מצרכים ולסמן אותם בסופר.'))+'</section>';
 }
 function settings() {
+  const profile=state.profile;
+  const details=profile ? '<section class="panel"><h2>הפרופיל שלי</h2><p>'+escape([profile.firstName,profile.lastName].filter(Boolean).join(' '))+'</p>'+
+    '<p class="muted">'+escape([profile.birthDate && 'גיל '+ageFromBirthDate(profile.birthDate),genders[profile.gender]].filter(Boolean).join(' · '))+'</p></section>' : '';
   return head('גיבוי ושחזור',cloud?'הנתונים מסונכרנים בחשבון הפרטי שלך.':'הנתונים נשמרים בדפדפן במכשיר הזה.')+
-    '<div class="stack"><section class="panel"><h2>הורדת גיבוי</h2><p class="muted">קובץ הגיבוי כולל את היומן, מפת הסבילות, התכנון ורשימת הקניות.</p>'+
+    '<div class="stack">'+details+'<section class="panel"><h2>הורדת גיבוי</h2><p class="muted">קובץ הגיבוי כולל את היומן, מפת הסבילות, התכנון ורשימת הקניות.</p>'+
     button('הורדת קובץ גיבוי','data-action="export"','book')+'</section><section class="panel"><h2>שחזור מגיבוי</h2><p class="muted">שחזור מחליף את הנתונים הנוכחיים בנתונים שבקובץ.</p>'+
     button('בחירת קובץ גיבוי','data-action="import"','book','button secondary')+'<input id="backup-file" type="file" accept=".json,application/json" hidden></section></div>';
 }
@@ -375,7 +404,8 @@ function render() {
   if (locked) {
     document.querySelector('#nav').replaceChildren();
     document.querySelector('#crumb').textContent='כניסה והרשמה';
-    renderAuth();
+    if (confirmationToken || authMode()) renderAuth();
+    else renderWelcome();
     return;
   }
   document.querySelector('#nav').innerHTML = Object.entries(pages).filter(([name])=>name!=='settings').map(([name,[label,glyph]]) =>
@@ -501,7 +531,8 @@ function validate(data) {
   return data;
 }
 function download() {
-  const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  const {profile,...journal}=state;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(journal,null,2)],{type:'application/json'}));
   const anchor=document.createElement('a');
   anchor.href=url;
   anchor.download='bis-tov-'+today()+'.json';
@@ -514,6 +545,8 @@ async function restore(file) {
   try { next=validate(JSON.parse(await file.text())); }
   catch { notify('לא ניתן לקרוא את הקובץ כגיבוי תקין של ביס טוב.'); return; }
   if (!signedIn || version!==sessionVersion) return;
+  delete next.profile;
+  if (state.profile) next.profile=state.profile;
   modal('החלפת הנתונים','<p>השחזור יחליף את כל הנתונים הנוכחיים בתוכן קובץ הגיבוי.</p>','שחזור',()=>persist(next,'הנתונים שוחזרו'));
 }
 document.addEventListener('click',async event=>{
@@ -530,7 +563,7 @@ document.addEventListener('click',async event=>{
       state=blank();
       journalFilter='all';
       foodQuery='';
-      if (!cloud) location.hash='home';
+      location.hash='home';
       if(dialog.open) dialog.close();
       dialog.replaceChildren();
       document.querySelector('#toast').textContent='';
@@ -543,7 +576,9 @@ document.addEventListener('click',async event=>{
     saving=true;
     try {
       const remote=await cloud.load();
+      const profile=state.profile;
       state=remote?validate(remote):blank();
+      if (profile) state.profile=profile;
       render();
       notify('היומן מעודכן');
     } catch { notify('טעינת היומן נכשלה. נסו להיכנס מחדש.'); }
@@ -590,39 +625,68 @@ document.addEventListener('change',async event=>{
     restore(file);
   }
 });
-window.addEventListener('hashchange',()=>{render(); window.scrollTo(0,0);});
+window.addEventListener('hashchange',()=>{confirmationToken=null; authNotice=''; render(); window.scrollTo(0,0);});
 document.querySelectorAll('[data-icon]').forEach(element=>element.innerHTML=icon(element.dataset.icon));
 render();
 
+function welcomeHeader() {
+  return '<header class="welcome-header"><a class="welcome-brand" href="#home">'+badge('leaf')+'<span>ביס טוב <small>יומן Low FODMAP</small></span></a></header>';
+}
+function renderWelcome() {
+  const features = [
+    ['book','יומן אישי','תיעוד ארוחות, תסמינים, כאב ופעילות גופנית לפי יום.'],
+    ['leaf','מפת סבילות','מעקב אחר התגובה למזונות בכמויות שונות.'],
+    ['calendar','תכנון שבועי','תכנון שלבי ההפחתה וההחזרה של מזונות.'],
+    ['cart','רשימת קניות','ריכוז המצרכים שצריך לקנות וסימונם בסופר.']
+  ];
+  main.innerHTML = '<div class="welcome">'+welcomeHeader()+'<section class="hero welcome-hero"><div>'+
+    '<span class="phase">'+icon('leaf')+' יומן Low FODMAP</span>'+
+    '<h1>להכיר את מה שעושה לכם טוב</h1>'+
+    '<p>ביס טוב עוזרת לעשות סדר במה שאכלתם, באיך שהרגשתם ובמזונות שתרצו לבדוק בהמשך.</p>'+
+    '<div class="welcome-actions"><a class="button light" href="#sign-up">פתיחת חשבון</a>'+
+    '<a class="button secondary" href="#sign-in">כניסה לחשבון</a></div></div></section>'+
+    '<section class="section"><h2>מה אפשר לעשות בביס טוב?</h2><div class="welcome-features">'+features.map(([glyph,title,description])=>
+      '<article class="panel">'+badge(glyph)+'<h3>'+title+'</h3><p class="muted">'+description+'</p></article>').join('')+
+    '</div></section>'+(!cloud?'<p class="muted welcome-note">כל חשבון שומר יומן מוצפן ופרטי בדפדפן שבו נוצר.</p>':'')+'</div>';
+}
+function ageFromBirthDate(birthDate) {
+  const current=today();
+  return Number(current.slice(0,4))-Number(birthDate.slice(0,4))-(current.slice(5)<birthDate.slice(5)?1:0);
+}
+function readProfile(profile) {
+  if (!isObject(profile)) return undefined;
+  const {firstName,lastName,birthDate,gender}=profile;
+  if (!nonempty(firstName) || !nonempty(lastName) ||
+      (birthDate && (!dateOK(birthDate) || birthDate>today())) || !has(genders,gender)) return undefined;
+  return {firstName:firstName.trim(),lastName:lastName.trim(),birthDate:birthDate || '',gender};
+}
+function profileFields() {
+  return '<div class="profile-grid">'+
+    '<label class="field">שם פרטי<input name="firstName" autocomplete="given-name" maxlength="64" required></label>'+
+    '<label class="field">שם משפחה<input name="lastName" autocomplete="family-name" maxlength="64" required></label>'+
+    field('birthDate','תאריך לידה (רשות)','','date',false,' max="'+today()+'"')+
+    selectField('gender','מין (רשות)',genders,'unspecified')+'</div>';
+}
 function renderAuth() {
-  const registration = authMode === 'sign-up';
+  const registration = authMode() === 'sign-up';
   const heading = confirmationToken ? 'אימות כתובת דוא״ל' :
-    registration ? (cloud?'הרשמה לביס טוב':'יצירת חשבון מקומי') : (cloud?'כניסה לביס טוב':'כניסה לחשבון מקומי');
+    registration ? 'יצירת חשבון בביס טוב' : 'כניסה לביס טוב';
   const controls = confirmationToken ?
     '<p>לאישור כתובת הדוא״ל ולסיום ההרשמה, לחצו על הכפתור.</p><div><button class="button" type="submit">אימות דוא״ל</button></div>' :
+    (registration?profileFields():'')+
     (cloud?'<label class="field">דוא״ל<input name="email" type="email" autocomplete="username" required></label>':
     '<label class="field">שם משתמש<input name="username" maxlength="64" autocomplete="username" required></label>')+
     '<label class="field">סיסמה<input name="password" type="password" autocomplete="'+
     (registration?'new-password" minlength="8':'current-password')+'" required></label>'+
     (registration?'<small>יש לבחור סיסמה של 8 תווים לפחות.</small>':'')+
-    '<div><button class="button" type="submit">'+(registration?'הרשמה':'כניסה')+'</button></div>';
-  main.innerHTML = '<section class="panel login"><h1>'+heading+'</h1>'+
-    (cloud?'':'<p class="muted">היומן של כל חשבון מוצפן ונשמר בדפדפן הזה.</p>')+
+    '<button class="button" type="submit">'+(registration?'יצירת חשבון':'כניסה')+'</button>';
+  main.innerHTML = '<div class="welcome">'+welcomeHeader()+'<section class="panel login"><a class="text-button" href="#home">חזרה לעמוד הפתיחה</a><h1>'+heading+'</h1>'+
+    (cloud?'':'<p class="muted">החשבון והיומן זמינים בדפדפן שבו נוצר החשבון.</p>')+
     '<p role="status"'+(authNotice?'':' hidden')+'>'+escape(authNotice)+'</p>'+
     '<form id="auth-form" method="post" class="form-fields">'+controls+'<p class="error" role="alert" hidden></p></form>'+
-    '<button class="button secondary" type="button" id="switch-auth">'+
-    (registration || confirmationToken?'כניסה למערכת':'יצירת חשבון')+'</button></section>';
+    (confirmationToken?'':'<a class="text-button" href="'+(registration?'#sign-in">כבר יש לך חשבון? כניסה':'#sign-up">עוד אין לך חשבון? הרשמה')+'</a>')+
+    '</section></div>';
 }
-
-document.addEventListener('click',event=>{
-  if (event.target.closest('#switch-auth') && !saving) {
-    authMode=confirmationToken || authMode==='sign-up'?'sign-in':'sign-up';
-    confirmationToken=null;
-    authNotice='';
-    render();
-    document.querySelector('#auth-form input')?.focus();
-  }
-});
 
 document.addEventListener('submit',async event=>{
   const form=event.target;
@@ -633,36 +697,46 @@ document.addEventListener('submit',async event=>{
   const submit=form.querySelector('[type=submit]');
   const password=form.elements.password;
   const errorText=form.querySelector('.error');
+  const registration=!confirmationToken && authMode()==='sign-up';
+  const profile=registration ? readProfile(Object.fromEntries(new FormData(form))) : undefined;
+  if (registration && !profile) {
+    errorText.textContent='בדקו שהשם ותאריך הלידה הוזנו כראוי.';
+    errorText.hidden=false;
+    saving=false;
+    return;
+  }
   submit.disabled=true;
   errorText.hidden=true;
   try {
     if (!cloud) {
       const username=form.elements.username.value.trim();
-      const journal=authMode==='sign-up' ? await localAccounts.signUp(username,password.value,blank()) :
+      const journal=registration ? await localAccounts.signUp(username,password.value,{...blank(),profile}) :
         await localAccounts.signIn(username,password.value);
       state=validate(journal);
+      state.profile=readProfile(state.profile);
       signedIn=true;
-      authMode='sign-in';
       location.hash='home';
     } else if (confirmationToken) {
       await cloud.confirmEmail(confirmationToken);
       confirmationToken=null;
-      authMode='sign-in';
+      openSignIn();
       authNotice='כתובת הדוא״ל אומתה. אפשר להיכנס עם הדוא״ל והסיסמה שבחרתם.';
-    } else if (authMode==='sign-up') {
-      await cloud.signUp(form.elements.email.value.trim(),password.value);
-      authMode='sign-in';
+    } else if (registration) {
+      await cloud.signUp(form.elements.email.value.trim(),password.value,profile);
+      openSignIn();
       authNotice='אם ניתן ליצור חשבון לכתובת הזו, תקבלו הודעה עם קישור לאימות. בדקו גם את תיקיית הספאם.';
     } else {
-      await cloud.signIn(form.elements.email.value.trim(),password.value);
+      const accountProfile=readProfile(await cloud.signIn(form.elements.email.value.trim(),password.value));
       const remote=await cloud.load();
       state=remote?validate(remote):blank();
+      state.profile=accountProfile || readProfile(state.profile);
+      if (authMode()) history.replaceState(null,'','#home');
       signedIn=true;
       authNotice='';
     }
     render();
   } catch (error) {
-    if (cloud && !confirmationToken && authMode==='sign-in') {
+    if (cloud && !confirmationToken && !registration) {
       try { await cloud.signOut(); } catch { /* The client discards the session. */ }
     }
     if (!cloud) {
@@ -671,13 +745,13 @@ document.addEventListener('submit',async event=>{
         duplicate:'שם המשתמש כבר קיים בדפדפן הזה.',
         username:'יש למלא שם משתמש.',
         crypto:'הדפדפן לא מאפשר הצפנה בפתיחה הזו. נסו לפתוח את האפליקציה ישירות בדפדפן תומך.'
-      }[error.message] || (authMode==='sign-up'?'יצירת החשבון נכשלה. בדקו שאחסון הדפדפן זמין.':'הכניסה נכשלה. בדקו את שם המשתמש והסיסמה.');
+      }[error.message] || (registration?'יצירת החשבון נכשלה. בדקו שאחסון הדפדפן זמין.':'הכניסה נכשלה. בדקו את שם המשתמש והסיסמה.');
       errorText.hidden=false;
       return;
     }
     errorText.textContent = error.status===429 ? 'בוצעו יותר מדי ניסיונות. נסו שוב מאוחר יותר.' :
       confirmationToken ? 'לא הצלחנו לאמת את הכתובת. פתחו שוב את הקישור האחרון שקיבלתם.' :
-      authMode==='sign-up' ? 'לא הצלחנו להשלים את ההרשמה. בדקו את הפרטים ונסו שוב.' :
+      registration ? 'לא הצלחנו להשלים את ההרשמה. בדקו את הפרטים ונסו שוב.' :
       'הכניסה או טעינת היומן נכשלה. בדקו את פרטי הכניסה ושכתובת הדוא״ל אומתה.';
     errorText.hidden=false;
   } finally {

@@ -10,3 +10,26 @@ dialog{width:min(100% - 26px,480px);max-height:90dvh;border:1px solid var(--line
 @media(max-width:1120px){.sidebar{width:205px}.shell{margin-right:205px}.top{padding-inline:23px}main{padding-inline:23px}.action{grid-template-columns:auto 1fr}.action>svg{display:none}}
 @media(max-width:780px){.sidebar{width:auto;inset:auto 0 0;padding:0 4px env(safe-area-inset-bottom);height:auto}.sidebar nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}.sidebar nav a{min-height:61px;display:grid;justify-items:center;align-content:center;gap:4px;padding:5px 1px;font-size:10px;white-space:nowrap;border-radius:7px}.sidebar nav a svg{width:19px;height:19px}.sidebar .brand,.sidebar-bottom{display:none}.shell{margin:0}.top{height:54px;padding-inline:15px}.today{font-size:11px}.top .crumb:before{content:"ביס טוב";font-size:17px;font-weight:900}.top .crumb>span{display:none}main{padding:15px 13px 92px}.hero{padding:19px;min-height:236px}.hero:before{width:77%;background-position:53% center}.hero:after{background:linear-gradient(to left,#153f32 20%,#153f32f2 43%,#153f3244 100%)}.hero h1{font-size:36px}.hero p{max-width:235px;font-size:13px}.actions,.dashboard{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard{grid-template-columns:1fr}.section{margin-top:18px}.action{padding:9px;min-height:63px;gap:7px}.action strong{font-size:13px}.action small{font-size:10px}.action .badge{width:34px;height:34px}.page-head h1{font-size:27px}.page-head .button{font-size:13px;padding-inline:9px}.row-actions{gap:4px}.panel{padding:13px}.row .tag{white-space:normal}#toast{bottom:74px}}
 .sidebar[hidden]{display:none}.locked .shell{margin:0}.locked .login{max-width:420px;margin:35px auto}
+
+.locked .top{display:none}
+.welcome{max-width:1080px;margin:0 auto}
+.welcome-header{padding:0 0 19px}
+.welcome-brand{display:inline-flex;align-items:center;gap:11px;font-size:23px;font-weight:900}
+.welcome-brand small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.welcome-hero{min-height:325px}
+.welcome-hero p{max-width:400px}
+.welcome-actions{display:flex;gap:9px;flex-wrap:wrap}
+.welcome-features,.profile-grid{display:grid;gap:12px}
+.welcome-features{grid-template-columns:repeat(4,minmax(0,1fr))}
+.welcome-features h3{margin:10px 0 0;font-size:17px}
+.welcome-features p{margin:4px 0 0}
+.welcome-note{margin:18px 0}
+.profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.locked .login{max-width:515px;margin:10px auto;padding:23px}
+.login h1{margin:7px 0 4px}
+.login p{margin:6px 0}
+@media(max-width:780px){
+  .welcome-hero{min-height:273px}
+  .welcome-features{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){.profile-grid{grid-template-columns:1fr}}
